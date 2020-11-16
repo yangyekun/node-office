@@ -611,10 +611,10 @@ normalize-path@^3.0.0:
   resolved "https://registry.npmjs.org/normalize-path/-/normalize-path-3.0.0.tgz#0dcd69ff23a1c9b11fd0978316644a0388216a65"
   integrity sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==
 
-officegen@^0.6.4:
+officegen-wt@^0.6.4:
   version "0.6.4"
-  resolved "https://registry.npmjs.org/officegen/-/officegen-0.6.4.tgz#5d65414d2860322b54f3b847c6033b895e348adc"
-  integrity sha512-Ay/ZTYLjX8VY1Roo8t4d+PUDY1eSCWRRHtO7LJ4szAWoL8hbaXO7t5Ih2eA/ooW9qL4K3IkOKJbLEHJKWo7ZnA==
+  resolved "http://npm.waterweather.cn:80/officegen-wt/-/officegen-wt-0.6.4.tgz#10b8cf60e1b53dd6f7e251f42bd59f7ebacad0ee"
+  integrity sha512-um9OsjlLBAo+csMZHVhDsruPkbOXSu7nVgIP/vYUKNOAwa4LErjcqfUQOpx4asosnGd2HQTPA1eyMmSK9WgJcQ==
   dependencies:
     archiver "~3.1.1"
     async "^3.2.0"
