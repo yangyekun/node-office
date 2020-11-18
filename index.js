@@ -508,6 +508,18 @@ User.post("/gendocx", async ctx => {
   const filepath = path.resolve(__dirname, `public/out/${filename}`);
   let out = fs.createWriteStream(filepath);
   await docx.generate(out);
+  ctx.body = {
+    code : 0,
+    msg: 'ok',
+    data: `${ctx.origin}/out/${filename}`
+  }
+  setTimeout((filename) => {
+    fs.unlink(`./public/out/${filename}`, (err) => {
+      if(err){
+        console.log(err)
+      }
+    })
+  }, 30000, filename);
 })
 
 app.use(User.routes()).use(User.allowedMethods());
