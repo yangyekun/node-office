@@ -521,6 +521,44 @@ User.post("/gendocx", async ctx => {
     })
   }, 30000, filename);
 })
+// see https://github.com/Ziv-Barber/officegen/blob/master/manual/docx
+User.get("/sxxdoc", async ctx => {
+  // const body = ctx.request.body;
+  // const data = body.data;
+  
+  const fontFace = "Microsoft Yahei";
+  let docx = officegen('docx')
+  let pObj = docx.createP({
+    align: "center"
+  })
+  var header = docx.getHeader ().createP ();
+  header.addText ( 'This is the header dsds dff dfg' );
+  pObj.addText ( ' with color', { color: '000088' } );
+  pObj.addLineBreak()
+  pObj.addHorizontalLine()
+  pObj = docx.createP({backline: 'E0E0E0'})
+  pObj.addText('Backline text1')
+  pObj.addText(' text2')
+  pObj.addLineBreak()
+  pObj.addImage(path.resolve(__dirname, 'public/imgs/aaa.jpg'), {cx: 300, cy: 200})
+
+  const filename = new Date().getTime() + ".docx";
+  const filepath = path.resolve(__dirname, `public/out/${filename}`);
+  let out = fs.createWriteStream(filepath);
+  await docx.generate(out);
+  ctx.body = {
+    code : 0,
+    msg: 'ok',
+    data: `${ctx.origin}/out/${filename}`
+  }
+  // setTimeout((filename) => {
+  //   fs.unlink(`./public/out/${filename}`, (err) => {
+  //     if(err){
+  //       console.log(err)
+  //     }
+  //   })
+  // }, 30000, filename);
+})
 
 app.use(User.routes()).use(User.allowedMethods());
 app.listen(9001);
