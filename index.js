@@ -6,6 +6,8 @@ const Cors = require("koa2-cors");
 const path = require("path");
 const fs = require("fs");
 const officegen  = require("officegen-wt");
+const CryptoJS = require("crypto-js");
+const { v4: uuidv4 } = require('uuid');
 const app = new Koa();
 const User = new Router();
 
@@ -13,8 +15,12 @@ app.use(KoaStatic(path.resolve(__dirname, "public")));
 app.use(Cors());
 app.use(KoaBody({
   multipart: true,
+  formLimit: "100mb",
+  jsonLimit: "100mb",
+  textLimit: "100mb",
+  enableTypes: ['json', 'form', 'text'],
   formidable: {
-    maxFieldsSize: 10 * 1024 * 1024 // 10M
+    maxFieldsSize: 100 * 1024 * 1024 // 10M
   }
 }))
 
@@ -26,6 +32,10 @@ User.get("/", async ctx => {
   };
 });
 
+function isArray(data) {
+  return Object.prototype.toString.call(data) === "[object Array]";
+}
+
 function saveFileFromBase64(data) {
   if (!data) {
     return
@@ -34,21 +44,42 @@ function saveFileFromBase64(data) {
   const ed = data.indexOf(";");
   const suff = "." + data.slice(st + 1, ed);
   const base64 = data.replace(/^data:image\/\w+;base64,/, "");
-  const fileName = "b64_" + Date.now();
-  const path = "public/imgs/" + fileName + suff
-  const dataBuffer = Buffer.from(base64, "base64")
+  const fileName = "b64_" + uuidv4() + suff;
+  const path = "public/imgs/" + fileName;
+  const dataBuffer = Buffer.from(base64, "base64");
   fs.writeFileSync(path, dataBuffer, err => {
     if(err){
       console.log("base64保存失败:" + err);
     }
   })
-  return fileName + suff;
+  removeFile("./" + path)
+  return path;
+}
+
+function removeFile(path, delay = 30000) {
+  setTimeout((path) => {
+    if (isArray(path)) {
+      for (const file of path) {
+        fs.unlink(file, (err) => {
+          if(err){
+            console.log("删除失败:" + err)
+          }
+        })
+      }
+    } else {
+      fs.unlink(path, (err) => {
+        if(err){
+          console.log("删除失败:" + err)
+        }
+      })
+    }
+  }, delay, path);
 }
 
 User.post("/upload", async ctx => {
   let results = [];
   if (ctx.request.body.img) {
-    if (Object.prototype.toString.call(ctx.request.body.img) === "[object Array]") {
+    if (isArray(ctx.request.body.img)) {
       for (const imgStr of ctx.request.body.img) {
         if (imgStr) {
           results.push(saveFileFromBase64(imgStr))
@@ -59,8 +90,8 @@ User.post("/upload", async ctx => {
     }
   }
   if (ctx.request.files.img) {
-    let files;
-    if (Object.prototype.toString.call(ctx.request.files.img) === "[object Array]") {
+    let files, paths = [];
+    if (isArray(ctx.request.files.img)) {
       files = ctx.request.files.img;
     } else {
       files = [ctx.request.files.img];
@@ -68,10 +99,12 @@ User.post("/upload", async ctx => {
     for (const file of files) {
       const reader = fs.createReadStream(file.path);
       let filepath = path.join(__dirname, "public/imgs/") + `${file.name}`;
-      results.push(file.name)
+      results.push("public/imgs/" + file.name)
+      paths.push("./public/imgs/" + file.name);
       const upStream = fs.createWriteStream(filepath);
       reader.pipe(upStream);
     }
+    removeFile(paths)
   }
   return ctx.body = {
     code: 0,
@@ -543,7 +576,7 @@ User.post("/gendocx", async ctx => {
     }
   }
 
-  const filename = body.filename ? body.filename : new Date().getTime() + ".docx";
+  const filename = body.filename ? body.filename : uuidv4() + ".docx";
   const filepath = path.resolve(__dirname, `public/out/${filename}`);
   let out = fs.createWriteStream(filepath);
   await docx.generate(out);
@@ -552,51 +585,93 @@ User.post("/gendocx", async ctx => {
     msg: 'ok',
     data: `${ctx.origin}/out/${filename}`
   }
-  setTimeout((filename) => {
-    fs.unlink(`./public/out/${filename}`, (err) => {
-      if(err){
-        console.log(err)
-      }
-    })
-  }, 30000, filename);
+  removeFile(`./public/out/${filename}`)
 })
-// see https://github.com/Ziv-Barber/officegen/blob/master/manual/docx
-User.get("/sxxdoc", async ctx => {
-  // const body = ctx.request.body;
-  // const data = body.data;
-  
-  const fontFace = "Microsoft Yahei";
-  let docx = officegen('docx')
-  let pObj = docx.createP({
-    align: "center"
-  })
-  var header = docx.getHeader ().createP ();
-  header.addText ( 'This is the header dsds dff dfg' );
-  pObj.addText ( ' with color', { color: '000088' } );
-  pObj.addLineBreak()
-  pObj.addHorizontalLine()
-  pObj = docx.createP({backline: 'E0E0E0'})
-  pObj.addText('Backline text1')
-  pObj.addText(' text2')
-  pObj.addLineBreak()
-  pObj.addImage(path.resolve(__dirname, 'public/imgs/aaa.jpg'), {cx: 300, cy: 200})
 
-  const filename = new Date().getTime() + ".docx";
+User.post("/sxxdoc", async ctx => {
+  let { body } = ctx.request,
+      { page, elements, filename } = body,
+      publicPath = 'public/imgs/';
+  elements = JSON.parse(elements)
+  if (!elements) {
+    return console.error('无数据')
+  }
+  let docx = officegen(page), pObj
+  elements.map(element => {
+    let { type, option } = element
+    switch (type) {
+      case 'createP':
+        pObj = docx.createP(option)
+        break;
+      case 'addImage':
+        let { type = 'file', src = '' } = option
+        if (type == 'file') {
+          pObj.addImage(path.resolve(__dirname, publicPath + src), option.option)
+        } else {
+          //保存图片
+          //过滤data:URL
+          // console.log('option', option)
+          const imgName = saveFileFromBase64(src)
+          pObj.addImage(path.resolve(__dirname, imgName), option.option)
+        }
+        break;
+      case 'addLineBreak':
+        pObj.addLineBreak()
+        break;
+      case 'putPageBreak':
+        docx.putPageBreak()
+        break;
+      case 'addText':
+        pObj.addText(option.text, option.option)
+        break;
+      case '':
+        break;
+      default:
+        break;
+    }
+  })
+  filename = filename || uuidv4() + ".docx";
   const filepath = path.resolve(__dirname, `public/out/${filename}`);
   let out = fs.createWriteStream(filepath);
   await docx.generate(out);
+  ctx.body = {
+    code: 0,
+    msg: 'ok',
+    data: `${ctx.origin}/out/${filename}`
+  }
+  removeFile(`./public/out/${filename}`);
+})
+
+User.post("/genOffice", async ctx => {
+  const body = ctx.request.body;
+  let sentences = CryptoJS.AES.decrypt(body.sentences, "water_frontend", {
+    mode: CryptoJS.mode.CBC,
+    iv: CryptoJS.enc.Utf8.parse("water_day_day_up"),
+    padding: CryptoJS.pad.Pkcs7
+  });
+  let docIns, suff;
+  if (body.docType === "ppt" || body.docType === "pptx") {
+    docIns = officegen('pptx');
+    suff = ".pptx";
+  } else if (body.docType === "excel" || body.docType === "xls" || body.docType === "xlsx") {
+    docIns = officegen('xlsx');
+    suff = ".xlsx";
+  } else {
+    docIns = officegen('docx');
+    suff = ".docx";
+  }
+  let statement = sentences.toString(CryptoJS.enc.Utf8);
+  eval(statement);
+  const filename = body.filename ? body.filename : uuidv4() + suff;
+  const filepath = path.resolve(__dirname, `public/out/${filename}`);
+  let out = fs.createWriteStream(filepath);
+  await docIns.generate(out);
   ctx.body = {
     code : 0,
     msg: 'ok',
     data: `${ctx.origin}/out/${filename}`
   }
-  // setTimeout((filename) => {
-  //   fs.unlink(`./public/out/${filename}`, (err) => {
-  //     if(err){
-  //       console.log(err)
-  //     }
-  //   })
-  // }, 30000, filename);
+  removeFile(`./public/out/${filename}`);
 })
 
 app.use(User.routes()).use(User.allowedMethods());
