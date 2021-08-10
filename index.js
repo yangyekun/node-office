@@ -26,18 +26,57 @@ User.get("/", async ctx => {
   };
 });
 
+function saveFileFromBase64(data) {
+  if (!data) {
+    return
+  }
+  const st = data.indexOf("/");
+  const ed = data.indexOf(";");
+  const suff = "." + data.slice(st + 1, ed);
+  const base64 = data.replace(/^data:image\/\w+;base64,/, "");
+  const fileName = "b64_" + Date.now();
+  const path = "public/imgs/" + fileName + suff
+  const dataBuffer = Buffer.from(base64, "base64")
+  fs.writeFileSync(path, dataBuffer, err => {
+    if(err){
+      console.log("base64保存失败:" + err);
+    }
+  })
+  return fileName;
+}
+
 User.post("/upload", async ctx => {
-  const files = ctx.request.files.img;
-  for (const file of files) {
-    const reader = fs.createReadStream(file.path);
-    let filepath = path.join(__dirname, "public/imgs/") + `${file.name}`;
-    const upStream = fs.createWriteStream(filepath);
-    reader.pipe(upStream);
+  let results = [];
+  if (ctx.request.body.img) {
+    if (Object.prototype.toString.call(ctx.request.body.img) === "[object Array]") {
+      for (const imgStr of ctx.request.body.img) {
+        if (imgStr) {
+          results.push(saveFileFromBase64(imgStr))
+        }
+      }
+    } else {
+      results.push(saveFileFromBase64(ctx.request.body.img))
+    }
+  }
+  if (ctx.request.files.img) {
+    let files;
+    if (Object.prototype.toString.call(ctx.request.files.img) === "[object Array]") {
+      files = ctx.request.files.img;
+    } else {
+      files = [ctx.request.files.img];
+    }
+    for (const file of files) {
+      const reader = fs.createReadStream(file.path);
+      let filepath = path.join(__dirname, "public/imgs/") + `${file.name}`;
+      results.push(file.name)
+      const upStream = fs.createWriteStream(filepath);
+      reader.pipe(upStream);
+    }
   }
   return ctx.body = {
     code: 0,
-    msg: "ok",
-    data: "上传成功"
+    msg: "上传成功",
+    data: results.toString()
   }
 })
 
