@@ -26,6 +26,10 @@ User.get("/", async ctx => {
   };
 });
 
+function isArray(data) {
+  return Object.prototype.toString.call(data) === "[object Array]";
+}
+
 function saveFileFromBase64(data) {
   if (!data) {
     return
@@ -42,13 +46,34 @@ function saveFileFromBase64(data) {
       console.log("base64保存失败:" + err);
     }
   })
+  removeFile("./" + path)
   return fileName + suff;
+}
+
+function removeFile(path, delay = 30000) {
+  setTimeout((path) => {
+    if (isArray(path)) {
+      for (const file of path) {
+        fs.unlink(file, (err) => {
+          if(err){
+            console.log("删除失败:" + err)
+          }
+        })
+      }
+    } else {
+      fs.unlink(path, (err) => {
+        if(err){
+          console.log("删除失败:" + err)
+        }
+      })
+    }
+  }, delay, path);
 }
 
 User.post("/upload", async ctx => {
   let results = [];
   if (ctx.request.body.img) {
-    if (Object.prototype.toString.call(ctx.request.body.img) === "[object Array]") {
+    if (isArray(ctx.request.body.img)) {
       for (const imgStr of ctx.request.body.img) {
         if (imgStr) {
           results.push(saveFileFromBase64(imgStr))
@@ -59,8 +84,8 @@ User.post("/upload", async ctx => {
     }
   }
   if (ctx.request.files.img) {
-    let files;
-    if (Object.prototype.toString.call(ctx.request.files.img) === "[object Array]") {
+    let files, paths = [];
+    if (isArray(ctx.request.files.img)) {
       files = ctx.request.files.img;
     } else {
       files = [ctx.request.files.img];
@@ -69,9 +94,11 @@ User.post("/upload", async ctx => {
       const reader = fs.createReadStream(file.path);
       let filepath = path.join(__dirname, "public/imgs/") + `${file.name}`;
       results.push(file.name)
+      paths.push("./public/imgs/" + file.name);
       const upStream = fs.createWriteStream(filepath);
       reader.pipe(upStream);
     }
+    removeFile(paths)
   }
   return ctx.body = {
     code: 0,
@@ -552,13 +579,7 @@ User.post("/gendocx", async ctx => {
     msg: 'ok',
     data: `${ctx.origin}/out/${filename}`
   }
-  setTimeout((filename) => {
-    fs.unlink(`./public/out/${filename}`, (err) => {
-      if(err){
-        console.log(err)
-      }
-    })
-  }, 30000, filename);
+  removeFile(`./public/out/${filename}`)
 })
 // see https://github.com/Ziv-Barber/officegen/blob/master/manual/docx
 User.get("/sxxdoc", async ctx => {
