@@ -42,7 +42,7 @@ function saveFileFromBase64(data) {
       console.log("base64保存失败:" + err);
     }
   })
-  return fileName;
+  return fileName + suff;
 }
 
 User.post("/upload", async ctx => {
